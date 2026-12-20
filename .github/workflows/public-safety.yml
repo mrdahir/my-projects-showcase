@@ -1,0 +1,45 @@
+name: Public safety checks
+
+# Runs on every pull request and on main. A pull request cannot be merged
+# until these checks pass and a human has approved it (set this up with a
+# branch protection rule; see docs/AUTOMATION.md).
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  safety:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # scan the full history, not only the latest commit
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Forbidden-content scan
+        env:
+          # Private terms (such as private repository names), one per line.
+          # Stored only as a repository secret, never in this repository.
+          SHOWCASE_DENYLIST: ${{ secrets.SHOWCASE_DENYLIST }}
+          SHOWCASE_OWNER: ${{ github.repository_owner }}
+        run: python tools/check_public_safety.py .
+
+      - name: Secret scan of all commits
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Check links between pages
+        uses: lycheeverse/lychee-action@v2
+        with:
+          args: --offline --no-progress --include-fragments './**/*.md'
+          fail: true
